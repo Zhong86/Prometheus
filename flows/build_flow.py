@@ -2,7 +2,10 @@
 
 The prompt files are the source of truth for every LLM node (prompt template,
 format instructions, output schema); this script turns them into the Langflow
-DAG so the flow never drifts from them.
+DAG so the flow never drifts from them. Their `${slot}`s are filled from the
+default preset (profiles/developer.toml) by backend/app/services/profiles.py,
+the same renderer the backend uses to send per-run tweaks — so the flow works
+standalone in the Langflow playground, and other presets need no rebuild.
 
     python flows/build_flow.py            # write flows/Prometheus.json
     python flows/build_flow.py --push     # ...and update the "Prometheus" flow in Langflow
@@ -20,11 +23,14 @@ import copy
 import gzip
 import json
 import re
+import sys
 import urllib.request
 from pathlib import Path
 
 FLOWS = Path(__file__).resolve().parent
-PROMPTS = FLOWS / "prompts"
+sys.path.insert(0, str(FLOWS.parent / "backend"))
+from app.services import profiles  # noqa: E402 — stdlib-only, safe to import on the host
+
 BASE_EXPORT = FLOWS / "Prometheus.agents-backup.json"
 OUT = FLOWS / "Prometheus.json"
 LANGFLOW = "http://localhost:7860"
@@ -75,42 +81,6 @@ def api(path: str, token: str | None = None, method: str = "GET", body: dict | N
     if raw[:2] == b"\x1f\x8b":  # Langflow gzips large responses even without Accept-Encoding
         raw = gzip.decompress(raw)
     return json.loads(raw)
-
-
-# ── prompt .md parsing ───────────────────────────────────────────────────────
-def section(md: str, heading: str) -> str:
-    start = md.index(heading)
-    end = md.find("\n## ", start + 1)
-    return md[start : end if end != -1 else None]
-
-
-def code_blocks(text: str) -> list[str]:
-    return re.findall(r"```\n(.*?)\n```", text, re.S)
-
-
-def schema_rows(md: str) -> list[dict]:
-    rows = []
-    for line in section(md, "## Output Schema").splitlines():
-        if not line.startswith("| `"):
-            continue
-        cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)[1:-1]]
-        name, typ, as_list, desc = cells
-        rows.append({"name": name.strip("`"), "type": typ, "multiple": as_list, "description": desc.replace("`", "")})
-    return rows
-
-
-def load_prompt(fname: str) -> dict:
-    md = (PROMPTS / fname).read_text()
-    prompt = {
-        "template": code_blocks(section(md, "## Prompt Template"))[0],
-        "system": code_blocks(section(md, "## Format Instructions"))[0],
-        "schema": schema_rows(md),
-        "schema_name": re.search(r"\*\*Schema Name\*\* — `(\w+)`", md).group(1),
-    }
-    if "## Format Ideas template" in md:
-        header, template = code_blocks(section(md, "## Format Ideas template"))[:2]
-        prompt["format_ideas"] = {"header": header, "template": template}
-    return prompt
 
 
 # ── flow assembly ────────────────────────────────────────────────────────────
@@ -180,6 +150,11 @@ class FlowBuilder:
             node["template"][k]["value"] = v
         self._place(node_id, key, node, x, y)
 
+    def set_values(self, node_id, **values):
+        template = next(n for n in self.nodes if n["id"] == node_id)["data"]["node"]["template"]
+        for k, v in values.items():
+            template[k]["value"] = v
+
     def base_output_name(self, source_id):
         return next(e["data"]["sourceHandle"]["name"] for e in self.base_edges if e["source"] == source_id)
 
@@ -205,10 +180,10 @@ class FlowBuilder:
 
 
 def build(base: dict, catalog: dict) -> dict:
-    planner = load_prompt("query_planner.md")
-    synth = load_prompt("synthesize.md")
-    comp = load_prompt("competition_analysis.md")
-    feas = load_prompt("feasibility.md")
+    preset = profiles.load_preset(profiles.DEFAULT_PRESET)
+    profile = profiles.merge(preset)
+    prompts = profiles.render_prompts(preset, profile)
+    planner, synth, comp, feas = (prompts[k] for k in profiles.LLM_NODES)
 
     b = FlowBuilder(base, catalog)
     col = lambda i: -1200 + 500 * i  # noqa: E731
@@ -271,6 +246,10 @@ def build(base: dict, catalog: dict) -> dict:
     b.connect(CHAT_IN, chat, f"{REPORT}-Report", "topic")
     b.connect(f"{REPORT}-Report", "report", CHAT_OUT, "input_value")
     b.connect(f"{REPORT}-Report", "documents", ASTRA_SAVE, "ingest_data")
+
+    # Profile-dependent fields on the custom/Astra nodes (site groups, solution types, search filter).
+    for node_id, fields in profiles.render_tweaks(preset, profile).items():
+        b.set_values(node_id, **fields)
 
     flow = copy.deepcopy(base)
     flow["name"] = FLOW_NAME

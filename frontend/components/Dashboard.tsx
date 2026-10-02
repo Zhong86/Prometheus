@@ -1,25 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { runResearch } from "@/lib/api";
-import type { Idea, ResearchResult } from "@/lib/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { fetchPresets, runResearch } from "@/lib/api";
+import type { Idea, PresetCatalog, Profile, ProfileOverrides, ResearchResult } from "@/lib/types";
 import { Brand } from "./Logo";
+import ProfileEditor, { profileProblem } from "./ProfileEditor";
 
-const SOURCES: Record<string, string> = {
-  paper: "Paper",
-  reddit: "Reddit",
-  hackernews: "Hacker News",
-  capterra: "Capterra",
-  producthunt: "Product Hunt",
-};
-const TYPES: Record<string, string> = {
-  software: "Software",
-  ai_automation: "AI / Automation",
-  iot: "IoT",
-  other_tech: "Other tech",
-};
-const STORAGE_KEY = "prometheus:last-result";
+const RESULT_KEY = "prometheus:last-result:v2";
+const PRESET_KEY = "prometheus:preset";
+const profileKey = (preset: string) => `prometheus:profile:${preset}`;
 
 const scoreColor = (n: number) => (n >= 7 ? "var(--good)" : n >= 4 ? "var(--mid)" : "var(--low)");
 const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -32,21 +22,35 @@ const hostname = (url: string) => {
 };
 const formatElapsed = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-function loadSaved(): ResearchResult | null {
+function load<T>(key: string): T | null {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    return JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {
     return null;
   }
 }
 
-function save(result: ResearchResult) {
+function store(key: string, value: unknown) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(result));
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
   } catch {}
 }
 
+/** Only the fields that differ from the preset, so preset updates still reach unedited fields. */
+function diff(base: Profile, edited: Profile): ProfileOverrides {
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(base) as (keyof Profile)[]) {
+    if (JSON.stringify(base[key]) !== JSON.stringify(edited[key])) out[key] = edited[key];
+  }
+  return out as ProfileOverrides;
+}
+
 export default function Dashboard() {
+  const [catalog, setCatalog] = useState<PresetCatalog | null>(null);
+  const [presetId, setPresetId] = useState<string | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [editing, setEditing] = useState(false);
   const [topic, setTopic] = useState("");
   const [running, setRunning] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -55,13 +59,39 @@ export default function Dashboard() {
   const [active, setActive] = useState(0);
   const abort = useRef<AbortController | null>(null);
 
+  const preset = catalog?.presets.find((p) => p.id === presetId) ?? null;
+  const overrides = useMemo(() => (preset && profile ? diff(preset.profile, profile) : {}), [preset, profile]);
+  const customized = Object.keys(overrides).length > 0;
+  const problem = profile ? profileProblem(profile) : null;
+
   useEffect(() => {
-    const saved = loadSaved();
+    const saved = load<ResearchResult>(RESULT_KEY);
     if (saved?.ideas?.length) {
       setResult(saved);
       setTopic(saved.topic);
     }
+    const ctrl = new AbortController();
+    fetchPresets(ctrl.signal)
+      .then((c) => {
+        setCatalog(c);
+        const wanted = load<string>(PRESET_KEY) ?? saved?.preset;
+        setPresetId(c.presets.some((p) => p.id === wanted) ? wanted! : c.presets[0]?.id ?? null);
+      })
+      .catch((err) => {
+        if (!(err instanceof DOMException && err.name === "AbortError")) setError(err.message);
+      });
+    return () => ctrl.abort();
   }, []);
+
+  // Switching preset loads that preset's saved customizations, if any.
+  useEffect(() => {
+    if (!preset) return;
+    const saved = load<Partial<Profile>>(profileKey(preset.id));
+    const keys = Object.keys(preset.profile) as (keyof Profile)[];
+    const restored = Object.fromEntries(keys.map((k) => [k, saved?.[k] ?? preset.profile[k]])) as unknown as Profile;
+    setProfile(restored);
+    store(PRESET_KEY, preset.id);
+  }, [preset]);
 
   useEffect(() => {
     if (!running) return;
@@ -73,17 +103,24 @@ export default function Dashboard() {
 
   useEffect(() => () => abort.current?.abort(), []);
 
+  function updateProfile(next: Profile) {
+    if (!preset) return;
+    setProfile(next);
+    const changed = diff(preset.profile, next);
+    store(profileKey(preset.id), Object.keys(changed).length ? changed : null);
+  }
+
   async function run() {
     const t = topic.trim();
-    if (t.length < 2 || running) return;
+    if (t.length < 2 || running || !preset || problem) return;
     abort.current = new AbortController();
     setRunning(true);
     setError(null);
     try {
-      const data = await runResearch(t, abort.current.signal);
+      const data = await runResearch(t, preset.id, overrides, abort.current.signal);
       setResult(data);
       setActive(0);
-      save(data);
+      store(RESULT_KEY, data);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -93,6 +130,7 @@ export default function Dashboard() {
   }
 
   const idea = result?.ideas[active];
+  const sourceLabels = Object.fromEntries([["paper", "Paper"], ...(catalog?.sources ?? []).map((s) => [s.key, s.label])]);
 
   return (
     <main className="wrap">
@@ -102,26 +140,63 @@ export default function Dashboard() {
         </Link>
       </nav>
 
+      {catalog && (
+        <div className="presetrow">
+          <div className="seg" role="radiogroup" aria-label="Preset">
+            {catalog.presets.map((p) => (
+              <button
+                key={p.id}
+                role="radio"
+                aria-checked={p.id === presetId}
+                className={p.id === presetId ? "on" : ""}
+                onClick={() => setPresetId(p.id)}
+                disabled={running}
+                title={p.description}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <button className="linkbtn" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+            {editing ? "Hide customization" : "Customize"}
+            {customized && <i className="dot" aria-label="customized" />}
+          </button>
+        </div>
+      )}
+
+      {editing && preset && profile && (
+        <ProfileEditor
+          profile={profile}
+          sources={catalog?.sources ?? []}
+          disabled={running}
+          customized={customized}
+          onChange={updateProfile}
+          onReset={() => updateProfile(preset.profile)}
+        />
+      )}
+
       <div className="bar">
         <input
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && run()}
-          placeholder="What topic should Prometheus research?"
+          placeholder={preset?.placeholder ?? "What topic should Prometheus research?"}
           maxLength={300}
           disabled={running}
           aria-label="Research topic"
         />
-        <button className="btn" onClick={run} disabled={running || topic.trim().length < 2}>
+        <button className="btn" onClick={run} disabled={running || topic.trim().length < 2 || !preset || !!problem}>
           {running ? "Researching…" : "Run research"}
         </button>
       </div>
+      {problem && <p className="warn">{problem}</p>}
 
       {running && (
         <div className="progress" role="status">
           <div className="indeterminate" />
           <p>
-            <b>Researching “{topic.trim()}”</b> · {formatElapsed(elapsed)}
+            <b>Researching “{topic.trim()}”</b> · {preset?.label}
+            {customized ? " (customized)" : ""} · {formatElapsed(elapsed)}
           </p>
           <p>
             Reading papers, forums and reviews, then checking competitors and scoring each idea. This usually
@@ -132,7 +207,7 @@ export default function Dashboard() {
 
       {error && !running && (
         <div className="errbox" role="alert">
-          <b>The run failed.</b> {error}
+          <b>{catalog ? "The run failed." : "Couldn’t load presets."}</b> {error}
         </div>
       )}
 
@@ -152,25 +227,35 @@ export default function Dashboard() {
                 onClick={() => setActive(i)}
               >
                 <small>
-                  IDEA {i + 1} · {x.solvability_score}/10
+                  IDEA {i + 1} · {x.feasibility_score}/10
                 </small>
                 <b>{x.niche}</b>
                 <div className="meter">
-                  <i style={{ width: `${x.solvability_score * 10}%`, background: scoreColor(x.solvability_score) }} />
+                  <i style={{ width: `${x.feasibility_score * 10}%`, background: scoreColor(x.feasibility_score) }} />
                 </div>
               </button>
             ))}
           </div>
-          <IdeaReader idea={idea} />
+          <IdeaReader idea={idea} result={result} sourceLabels={sourceLabels} />
         </>
       )}
     </main>
   );
 }
 
-function IdeaReader({ idea }: { idea: Idea }) {
+function IdeaReader({
+  idea,
+  result,
+  sourceLabels,
+}: {
+  idea: Idea;
+  result: ResearchResult;
+  sourceLabels: Record<string, string>;
+}) {
+  const { labels } = result;
   const competitors = idea.competitors ?? [];
   const evidence = idea.evidence ?? [];
+  const type = result.profile.solution_types.find((t) => t.id === idea.solution_type);
   return (
     <div className="reader">
       <article className="doc">
@@ -178,41 +263,41 @@ function IdeaReader({ idea }: { idea: Idea }) {
         <p className="dom">
           {idea.domain} · for {idea.target_user?.toLowerCase()}
         </p>
-        <h4>The problem</h4>
+        <h4>{labels.problem}</h4>
         <p>{idea.problem_statement}</p>
-        <h4>The solution</h4>
+        <h4>{labels.solution}</h4>
         <p>{idea.solution_approach}</p>
         <div className="gap">
-          <h4>Market gap</h4>
+          <h4>{labels.gap}</h4>
           <p>{idea.market_gap_summary}</p>
         </div>
-        <h4>Feasibility reasoning</h4>
+        <h4>{labels.reasoning}</h4>
         <p>{idea.reasoning}</p>
       </article>
 
       <aside className="side">
         <div className="box">
-          <h5>Feasibility</h5>
-          <div className="big" style={{ color: scoreColor(idea.solvability_score) }}>
-            {idea.solvability_score}
+          <h5>{labels.score}</h5>
+          <div className="big" style={{ color: scoreColor(idea.feasibility_score) }}>
+            {idea.feasibility_score}
             <small>/10</small>
           </div>
           <div className="kv first">
-            <span>MVP</span>
-            <b>{capitalize(idea.mvp_complexity)}</b>
+            <span>{labels.complexity}</span>
+            <b>{capitalize(idea.complexity)}</b>
           </div>
           <div className="kv">
-            <span>Type</span>
-            <b>{TYPES[idea.solution_type] ?? idea.solution_type}</b>
+            <span>{labels.type}</span>
+            <b>{type?.label ?? idea.solution_type}</b>
           </div>
           <div className="kv">
-            <span>APIs</span>
-            <b>{idea.required_apis?.join(", ") || "None"}</b>
+            <span>{labels.resources}</span>
+            <b>{idea.required_resources?.join(", ") || "None"}</b>
           </div>
         </div>
 
         <div className="box">
-          <h5>Competitors</h5>
+          <h5>{labels.competitors}</h5>
           {competitors.length === 0 && <p className="muted">None found.</p>}
           {competitors.map((c) => (
             <div className="c" key={c.name}>
@@ -237,7 +322,7 @@ function IdeaReader({ idea }: { idea: Idea }) {
           <ul className="ev">
             {evidence.map((e, i) => (
               <li key={i}>
-                <em>{SOURCES[e.source] ?? e.source}</em>
+                <em>{sourceLabels[e.source] ?? e.source}</em>
                 {e.finding}{" "}
                 <a href={e.url} target="_blank" rel="noopener noreferrer">
                   {hostname(e.url)} ↗

@@ -1,0 +1,61 @@
+# Source catalog: every site a profile can pick for the Public Friction search.
+#
+# key       → the Query Planner writes `<key>_queries` for it, and Synthesize
+#             cites it as `<key>` in each idea's evidence.
+# domains   → Tavily `include_domains`; each domain is searched separately.
+# guidance  → how to phrase queries for this site (goes into the Query Planner prompt).
+# evidence  → optional note telling Synthesize how much to trust this source.
+#
+# Each source costs 2 queries × domains Tavily searches per run (advanced depth = 2 credits each).
+
+[[sources]]
+key = "reddit"
+label = "Reddit"
+domains = ["reddit.com"]
+guidance = """how practitioners actually complain — name the role and the task or \
+tool, e.g. "vet techs manual inventory counts every week", "is there a tool for \
+<task>", "<tool> keeps crashing workaround"."""
+
+[[sources]]
+key = "hackernews"
+label = "Hacker News"
+domains = ["news.ycombinator.com"]
+guidance = """HN readers are engineers and founders, so aim at the technical side — \
+the tooling, data, integration or automation gap behind the topic, e.g. "Ask HN how \
+do you automate <task>", "<category> software APIs are terrible", "why is <task> \
+still manual"."""
+
+[[sources]]
+key = "capterra"
+label = "Capterra"
+domains = ["capterra.com"]
+guidance = """Capterra only holds reviews of software products, so name the software \
+category or a known product that serves the topic, plus "cons" or "reviews", e.g. \
+"veterinary practice management software cons", "<product name> reviews"."""
+evidence = """Treat Capterra reviews as strong evidence: they are users complaining \
+about the software they already pay for, which is exactly where something better can win."""
+
+[[sources]]
+key = "producthunt"
+label = "Product Hunt"
+domains = ["producthunt.com"]
+guidance = """name the tool category or task, e.g. "<task> automation tool", "AI \
+assistant for <role>", "<category> alternatives"."""
+
+[[sources]]
+key = "indiehackers"
+label = "Indie Hackers"
+domains = ["indiehackers.com"]
+guidance = """founders sharing what customers ask for and what they struggled to \
+sell — name the customer and the job, e.g. "customers keep asking for <task> small \
+business", "<industry> business idea validation", "why I stopped selling <category>"."""
+
+[[sources]]
+key = "trustpilot"
+label = "Trustpilot"
+domains = ["trustpilot.com"]
+guidance = """reviews of consumer- and business-facing companies — name the kind of \
+company or service plus a complaint word, e.g. "<service category> reviews slow \
+delivery", "<company type> customer service complaints"."""
+evidence = """Treat Trustpilot reviews as strong evidence of unmet customer \
+expectations with services people already pay for."""

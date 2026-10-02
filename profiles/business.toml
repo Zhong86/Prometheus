@@ -1,0 +1,80 @@
+# Preset: business people looking for viable small-business / startup ideas.
+#
+# [profile] holds the fields users may override per run (see backend/app/services/profiles.py).
+# [hints] and [labels] are preset-only: hints fill prompt wording, labels are UI text.
+
+id = "business"
+label = "Business"
+description = "Viable business ideas — services, marketplaces, subscriptions — for founders and operators."
+placeholder = "What industry or market should Prometheus research? e.g. local bakeries"
+
+[profile]
+audience = "a founder or small founding team (1-3 people) without a large budget"
+goal = "a real customer problem they could build a viable business around"
+constraints = """Not a policy or lobbying fix, and not something that needs heavy upfront \
+capital (over roughly $50k), a licence or regulatory approval that takes months, or a \
+large enterprise sales cycle before the first customer can pay. Technology is optional \
+— a service, marketplace or process can be the whole business."""
+feasibility_lens = """Assess how viable a first version that fills its market gap is \
+within roughly 3-6 months. Weigh:
+- go-to-market: can the target customer be reached cheaply, and through which channel?
+- unit economics: would a customer plausibly pay more than it costs to serve them?
+- operations: what has to be done by hand at first, and does that scale?
+- regulation and liability: licences, insurance or compliance the business needs.
+Call out the single riskiest business assumption."""
+score_anchors = """10 = could take a paying customer next week with almost no setup, \
+1 = needs heavy capital, long licensing or a market that doesn't exist yet"""
+sources = ["reddit", "indiehackers", "trustpilot", "capterra"]
+brief = ""
+
+[[profile.solution_types]]
+id = "service"
+label = "Service"
+description = "done-for-you or productised service delivered by people, possibly tool-assisted"
+
+[[profile.solution_types]]
+id = "marketplace"
+label = "Marketplace"
+description = "connects two sides — buyers and sellers, clients and providers"
+
+[[profile.solution_types]]
+id = "subscription"
+label = "Subscription"
+description = "recurring product or box, membership, or subscription access"
+
+[[profile.solution_types]]
+id = "platform_app"
+label = "Platform / App"
+description = "software, SaaS or app sold to customers"
+
+[[profile.solution_types]]
+id = "process_improvement"
+label = "Process improvement"
+description = "a better way of running an existing business workflow, sold as consulting or a package"
+
+[hints]
+advisor = "a pragmatic small-business advisor"
+approach = """what the business would offer, who pays for it and how it reaches them \
+(the core offer, the pricing model and the first sales channel)"""
+approach_example = """A weekly done-for-you bookkeeping service for independent bakeries, \
+priced per month and sold through local bakery associations."""
+competitor_kinds = """existing businesses, agencies, freelancers, marketplaces, \
+software products and DIY workarounds the customer could use instead"""
+competitor_queries = """1. existing businesses or products — the offer category plus the \
+customer ("bookkeeping service for bakeries"), or "alternatives to <provider>" when the \
+complaints name who the customer is stuck with;
+  2. how people solve it today — "<task> for small business how to"."""
+resources = """the key resources a first version needs — named platforms, suppliers, \
+tools, licences or partners, only ones this idea really depends on"""
+resource_examples = '"Shopify", "Stripe", "Upwork contractors", "food handler licence"'
+
+[labels]
+problem = "The problem"
+solution = "The offer"
+gap = "Market gap"
+reasoning = "Viability reasoning"
+competitors = "Competitors"
+score = "Viability"
+complexity = "Launch effort"
+type = "Model"
+resources = "Key resources"

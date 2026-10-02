@@ -6,6 +6,10 @@ Feasibility) — each returning one object per idea — by `idea_id` into
 per idea for the Save Ideas (Astra DB) node, so later runs can steer away from
 ideas already found. No LLM here — it's a deterministic merge so nothing
 upstream gets lost.
+
+`preset` and `solution_types` come from the run's profile (sent as tweaks by
+the backend, see backend/app/services/profiles.py); `preset` is stored on each
+document so a run only steers away from its own preset's past ideas.
 """
 from __future__ import annotations
 
@@ -59,7 +63,13 @@ def _parse_competitor(entry) -> dict:
     }
 
 
-SOURCE_NAMES = {"news.ycombinator.com": "hackernews", "ycombinator": "hackernews", "scholar": "paper"}
+SOURCE_NAMES = {
+    "news.ycombinator.com": "hackernews",
+    "ycombinator": "hackernews",
+    "scholar": "paper",
+    "indie hackers": "indiehackers",
+    "product hunt": "producthunt",
+}
 
 
 def _source_name(source: str) -> str:
@@ -78,7 +88,6 @@ def _parse_evidence(entry) -> dict:
     return {"source": _source_name(source), "finding": finding, "url": url}
 
 
-SOLUTION_TYPES = ("ai_automation", "software", "iot", "other_tech")
 COMPLEXITIES = ("low", "medium", "high")
 
 
@@ -88,7 +97,9 @@ def _pick(value, allowed: tuple[str, ...]):
     flash-lite occasionally leaks the next field's name into the value
     (e.g. "software,target_user:"), so keep the first allowed value it contains.
     """
-    found = re.search("|".join(allowed), str(value or "").lower())
+    # Longest first, so "ai_automation" wins over a shorter id it happens to contain.
+    pattern = "|".join(re.escape(a) for a in sorted(allowed, key=len, reverse=True))
+    found = re.search(pattern, str(value or "").lower()) if pattern else None
     return found.group(0) if found else value
 
 
@@ -127,6 +138,20 @@ class IdeaReportComponent(Component):
             info="The research topic, stored with each saved idea.",
             value="",
         ),
+        MessageTextInput(
+            name="preset",
+            display_name="Preset",
+            info="Profile preset id (e.g. developer, business), stored with each saved idea.",
+            value="developer",
+            advanced=True,
+        ),
+        MessageTextInput(
+            name="solution_types",
+            display_name="Solution Types",
+            info="Comma-separated solution_type ids allowed by the profile; used to clean up the model's value.",
+            value="software,ai_automation,iot,other_tech",
+            advanced=True,
+        ),
     ]
 
     # group_outputs shows both as separate handles; without it the UI collapses them into a
@@ -137,6 +162,7 @@ class IdeaReportComponent(Component):
     ]
 
     def _ideas(self) -> list[dict]:
+        solution_types = tuple(t.strip() for t in (self.solution_types or "").split(",") if t.strip())
         competition = _by_id(_as_list(self.competition))
         feasibility = _by_id(_as_list(self.feasibility))
 
@@ -148,11 +174,11 @@ class IdeaReportComponent(Component):
             comp = {k: v for k, v in competition.get(idea_id, {}).items() if k != "idea_id"}
             comp["competitors"] = [_parse_competitor(c) for c in comp.get("competitors") or []]
             feas = {k: v for k, v in feasibility.get(idea_id, {}).items() if k != "idea_id"}
-            idea = {**synthesis, "idea_id": i, **comp, **feas}
-            if "solution_type" in idea:
-                idea["solution_type"] = _pick(idea["solution_type"], SOLUTION_TYPES)
-            if "mvp_complexity" in idea:
-                idea["mvp_complexity"] = _pick(idea["mvp_complexity"], COMPLEXITIES)
+            idea = {**synthesis, "idea_id": i, **comp, **feas, "preset": self.preset or ""}
+            if "solution_type" in idea and solution_types:
+                idea["solution_type"] = _pick(idea["solution_type"], solution_types)
+            if "complexity" in idea:
+                idea["complexity"] = _pick(idea["complexity"], COMPLEXITIES)
             ideas.append(idea)
         return ideas
 
@@ -180,11 +206,12 @@ class IdeaReportComponent(Component):
                         f"Solution: {idea.get('solution_approach', '')}"
                     ),
                     "topic": self.topic or "",
+                    "preset": idea["preset"],
                     "niche": idea.get("niche", ""),
                     "domain": idea.get("domain", ""),
                     "solution_type": idea.get("solution_type", ""),
-                    "solvability_score": idea.get("solvability_score"),
-                    "mvp_complexity": idea.get("mvp_complexity", ""),
+                    "feasibility_score": idea.get("feasibility_score"),
+                    "complexity": idea.get("complexity", ""),
                     "created_at": created_at,
                     "idea": json.dumps(idea, ensure_ascii=False),
                 }

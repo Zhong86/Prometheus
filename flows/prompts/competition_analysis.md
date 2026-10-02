@@ -20,12 +20,15 @@ each schema stays small. Returns one object per idea, keyed by `idea_id`.
     `{competition}`
   - `competition` on **Idea Report**
 
+`${...}` slots are filled from the profile by `backend/app/services/profiles.py`
+at run time (sent as Langflow tweaks); `{...}` are Prompt Template variables.
+
 ## Output Schema
 
 | Name | Type | As List | Description |
 |---|---|---|---|
 | `idea_id` | int | False | The idea this analysis is for: 1, 2 or 3, matching the input. |
-| `competitors` | str | True | One entry per real competitor, formatted exactly as: `name \| url \| pricing \| gap 1; gap 2`. Use "unknown" for missing pricing or url; "open source" as pricing for free OSS projects. |
+| `competitors` | str | True | One entry per real competitor, formatted exactly as: `name \| url \| pricing \| gap 1; gap 2`. Use "unknown" for missing pricing or url; "free" or "open source" as pricing for free alternatives. |
 | `market_gap_summary` | str | False | 2-3 sentences on what none of the competitors do well — the opening for this idea. |
 
 ## Prompt Template (feeds `input_value`)
@@ -59,10 +62,10 @@ Market gap: {market_gap_summary}
 ## Format Instructions (feeds `system_prompt`)
 
 ```
-You are a market analyst helping a software developer decide which ideas
-are worth building. You are given 3 ideas (problem statement, domain,
+You are a market analyst helping ${audience} decide which ideas are
+worth pursuing. You are given 3 ideas (problem statement, domain,
 target user, proposed solution), each headed "===== Idea N =====", and raw
-web search results about possibly competing products, grouped under a
+web search results about possibly competing alternatives, grouped under a
 heading per idea.
 
 Return exactly 3 objects — one per idea, with the same idea_id. Analyse
@@ -70,20 +73,18 @@ each idea against its own group of search results; a product found for one
 idea may also be listed for another if it genuinely competes with both.
 
 For each idea, identify distinct, genuine competitors — anything the target
-user could adopt instead of the proposed solution: software products, SaaS,
-AI/automation tools, open-source projects, IoT devices or platforms, and
-features built into larger suites the user already has. Skip blog posts,
-listicles, news articles, agencies, consultancies and unrelated noise — but
-if a listicle names real products, you may include those products.
+user could adopt instead of the proposed solution: ${competitor_kinds}.
+Skip blog posts, listicles, news articles and unrelated noise — but if a
+listicle names real alternatives, you may include those.
 
 Write one competitors entry per real competitor, formatted exactly as:
 
   name | url | pricing | gap 1; gap 2
 
-- url: exactly one URL copied from the results — the product's own site or
-  repo if it appears, otherwise the result URL; "unknown" if neither.
-- pricing: the pricing model as stated, "open source" for free OSS
-  projects, or "unknown".
+- url: exactly one URL copied from the results — the competitor's own site
+  or repo if it appears, otherwise the result URL; "unknown" if neither.
+- pricing: the pricing model as stated, "free" or "open source" for free
+  alternatives, or "unknown".
 - gaps: missing features, poor integrations or APIs, weak automation, or
   recurring UX complaints mentioned in the source material, separated by
   semicolons. Only list gaps the results support — don't guess.

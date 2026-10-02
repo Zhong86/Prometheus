@@ -1,0 +1,78 @@
+# Preset: developers looking for buildable software / AI / IoT ideas.
+#
+# [profile] holds the fields users may override per run (see backend/app/services/profiles.py).
+# [hints] and [labels] are preset-only: hints fill prompt wording, labels are UI text.
+
+id = "developer"
+label = "Developer"
+description = "Buildable software, AI/automation and IoT ideas for a small dev team."
+placeholder = "What topic should Prometheus research? e.g. veterinary clinics"
+
+[profile]
+audience = "a solo developer or small dev team (1-3 people)"
+goal = "a real problem they could build a software product for"
+constraints = """Not a policy, legal, staffing or purely operational fix, and not \
+something that needs custom hardware manufacturing, regulatory approval (e.g. a \
+medical device) or a large enterprise sales cycle before anyone can use it."""
+feasibility_lens = """Assess how buildable an MVP that fills its market gap is within \
+roughly 1-3 months. Judge it by its solution type:
+- software: data access and integrations are usually the hard part — does the system \
+it must connect to have a usable public API?
+- ai_automation: is the model accuracy it needs achievable with current hosted models \
+or modest fine-tuning, and what happens when it's wrong?
+- iot: can it be built from off-the-shelf boards and sensors, and how hard are power, \
+connectivity and field deployment?
+- other_tech: whatever the dominant technical risk is."""
+score_anchors = """10 = trivial CRUD app, 1 = requires research-grade ML, custom \
+hardware or infrastructure that doesn't exist yet"""
+sources = ["reddit", "hackernews", "capterra", "producthunt"]
+brief = ""
+
+[[profile.solution_types]]
+id = "software"
+label = "Software"
+description = "web/mobile/desktop app, SaaS, API, integration, browser extension, developer tool"
+
+[[profile.solution_types]]
+id = "ai_automation"
+label = "AI / Automation"
+description = "LLM agent or workflow, ML model, scripted automation"
+
+[[profile.solution_types]]
+id = "iot"
+label = "IoT"
+description = "sensors or embedded devices with software, built from off-the-shelf hardware"
+
+[[profile.solution_types]]
+id = "other_tech"
+label = "Other tech"
+description = "anything else achievable mainly through code"
+
+[hints]
+advisor = "a pragmatic technical architect"
+approach = """what the developer would build and its key technical pieces (which data \
+it reads, which model or device it uses, which system it integrates with)"""
+approach_example = """A web app that runs uploaded intake PDFs through an OCR + LLM \
+extraction pipeline and pushes fields into the clinic's PMS via its API."""
+competitor_kinds = """software products, SaaS, AI/automation tools, open-source \
+projects, IoT devices or platforms, and features built into larger suites the user \
+already has"""
+competitor_queries = """1. commercial products — the product category plus the user \
+("clinic intake form automation software"), or "alternatives to <tool>" when the \
+complaints name the tool the user is stuck with;
+  2. open-source projects — "<task> open source github"."""
+resources = """the real, named APIs, SDKs, hosted models or hardware the MVP needs — \
+only ones that actually exist and that this idea really needs, not a generic stack \
+(don't add payments, email or SMS unless the core workflow depends on them)"""
+resource_examples = '"Google Document AI", "Twilio SMS API", "ESP32", "AWS IoT Core"'
+
+[labels]
+problem = "The problem"
+solution = "The solution"
+gap = "Market gap"
+reasoning = "Feasibility reasoning"
+competitors = "Competitors"
+score = "Feasibility"
+complexity = "MVP"
+type = "Type"
+resources = "APIs"

@@ -1,4 +1,4 @@
-"""Client for the Langflow run API: sends a topic through the Prometheus flow."""
+"""Client for the Langflow run API: sends a topic through the Prometheus flow with a profile's tweaks."""
 from __future__ import annotations
 
 import json
@@ -32,8 +32,8 @@ def _strip_fence(text: str) -> str:
     return text.strip()
 
 
-async def run_research(topic: str) -> list[dict[str, Any]]:
-    """Run the flow for ``topic`` and return its list of ideas."""
+async def run_research(topic: str, tweaks: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Run the flow for ``topic`` with per-node ``tweaks`` (see app.services.profiles) and return its ideas."""
     base = os.environ.get("LANGFLOW_BASE_URL", "http://localhost:7860").rstrip("/")
     flow_id = os.environ.get("LANGFLOW_FLOW_ID")
     if not flow_id:
@@ -43,7 +43,7 @@ async def run_research(topic: str) -> list[dict[str, Any]]:
     if api_key := os.environ.get("LANGFLOW_API_KEY"):
         headers["x-api-key"] = api_key
 
-    payload = {"input_value": topic, "input_type": "chat", "output_type": "chat"}
+    payload = {"input_value": topic, "input_type": "chat", "output_type": "chat", "tweaks": tweaks}
     try:
         async with httpx.AsyncClient(timeout=RUN_TIMEOUT) as client:
             resp = await client.post(f"{base}/api/v1/run/{flow_id}", json=payload, headers=headers)

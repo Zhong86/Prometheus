@@ -27,9 +27,9 @@ class SynthesizedProblem(BaseModel):
 class FeasibilityAssessment(BaseModel):
     """Output of the Technical Feasibility Evaluator node."""
 
-    solvability_score: int = Field(ge=1, le=10)
-    required_apis: list[str] = Field(default_factory=list)
-    mvp_complexity: str = Field(description="One of: low, medium, high")
+    feasibility_score: int = Field(ge=1, le=10)
+    required_resources: list[str] = Field(default_factory=list)
+    complexity: str = Field(description="One of: low, medium, high")
     reasoning: str
 
 

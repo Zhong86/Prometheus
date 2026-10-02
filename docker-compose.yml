@@ -33,6 +33,12 @@ services:
     environment:
       # .env points at localhost for running the backend outside Docker.
       - LANGFLOW_BASE_URL=http://langflow:7860
+      # Presets and prompt templates are read per request, so edits apply without a rebuild.
+      - PROFILES_DIR=/app/profiles
+      - PROMPTS_DIR=/app/prompts
+    volumes:
+      - ./profiles:/app/profiles:ro
+      - ./flows/prompts:/app/prompts:ro
     depends_on:
       - langflow
     restart: unless-stopped

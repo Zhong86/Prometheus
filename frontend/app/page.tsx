@@ -2,8 +2,8 @@ import Link from "next/link";
 import { Brand } from "@/components/Logo";
 
 const STEPS = [
-  ["01 · TOPIC", "Type a niche or industry you're curious about."],
-  ["02 · RESEARCH", "Papers, Reddit, Hacker News, Capterra, Product Hunt."],
+  ["01 · TOPIC", "Pick a preset (developer, business…), tweak it or paste a competition brief, then type a topic."],
+  ["02 · RESEARCH", "Papers plus the forums and review sites you choose."],
   ["03 · IDEAS", "Three ideas with evidence, rivals and a feasibility score."],
 ];
 
@@ -16,9 +16,9 @@ export default function Home() {
           Bring fire to your next <span>side project.</span>
         </h1>
         <p className="lede">
-          Prometheus (Προμηθεύς) turns a topic into three buildable software ideas. It reads papers,
-          forums and reviews to find real user pain, checks the competition and scores how feasible
-          each idea is for a small team.
+          Prometheus (Προμηθεύς) turns a topic into three ideas worth building, whether that's software
+          for developers or a business for founders. It reads papers, forums and reviews to find real
+          pain, checks the competition and scores how feasible each idea is for a small team.
         </p>
         <Link className="btn" href="/dashboard">
           Start researching →
